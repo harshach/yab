@@ -62,6 +62,34 @@ struct SingleKeyNavigationTests {
         }
     }
 
+    @Test func scrollKeysStayWithThePageWhileFindIsOpen() async throws {
+        let web = await AgentKeysTests.page("<body style='height:10000px'>Find me</body>")
+        let window = NSWindow(contentRect: web.frame, styleMask: .titled, backing: .buffered, defer: false)
+        window.contentView = web
+        defer { window.contentView = nil }
+        let heard = Heard()
+        web.configuration.userContentController.add(heard, contentWorld: Web.world, name: SingleKeyRelay.name)
+        _ = try await web.callAsyncJavaScript(SingleKeyRelay.script, contentWorld: Web.world)
+        _ = try await web.callAsyncJavaScript("""
+            window.canceled = []
+            window.addEventListener('keydown', e => canceled.push(e.defaultPrevented))
+            """, contentWorld: .page)
+
+        for op in ["selection", "recount", "close"] {
+            _ = try await web.callAsyncJavaScript(Finder.script,
+                arguments: ["op": op, "needle": "", "forward": true, "pictures": [:]], contentWorld: Web.world)
+            _ = try await web.evaluateJavaScript("canceled.length = 0")
+            #expect(AgentPage.press(web, "Space ArrowDown ArrowUp") == nil)
+            for _ in 0..<100 {
+                if try await web.evaluateJavaScript("canceled.length") as? Int == 3 { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let canceled = try await web.evaluateJavaScript("canceled") as? [Bool]
+            #expect(canceled == Array(repeating: op == "close", count: 3))
+        }
+        #expect(heard.keys == [" ", "ArrowDown", "ArrowUp"])
+    }
+
     @Test func onlyUnclaimedLettersLeaveThePage() async throws {
         let web = await AgentKeysTests.page("<body><input id='field'><div id='editor' contenteditable></div></body>")
         let window = NSWindow(contentRect: web.frame, styleMask: .titled, backing: .buffered, defer: false)
