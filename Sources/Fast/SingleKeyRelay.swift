@@ -64,6 +64,8 @@ final class SingleKeyRelay: NSObject, PageScriptReceiving {
 
     /// Wait for later window listeners to claim the key. Space and the arrows have to stop scrolling now.
     static let script = """
+    // Find can close on another page while this one is in the back-forward cache.
+    window.addEventListener('pagehide', e => { if (e.persisted && e.isTrusted) window.__yabFinding = false; });
     window.addEventListener('keydown', e => {
       if (!e.isTrusted || e.isComposing || e.defaultPrevented || e.metaKey ||
           e.getModifierState('CapsLock')) return;
@@ -75,7 +77,7 @@ final class SingleKeyRelay: NSObject, PageScriptReceiving {
       const background = node => node === document.body || node === document.documentElement;
       function browsing() {
         const body = document.body, root = document.documentElement;
-        return body && background(document.activeElement) && document.designMode !== 'on' &&
+        return !window.__yabFinding && body && background(document.activeElement) && document.designMode !== 'on' &&
           !body.isContentEditable && !root.matches(':focus-within') &&
           !body.hasAttribute('aria-activedescendant') && body.getAttribute('role') !== 'textbox' &&
           !document.pointerLockElement && !document.fullscreenElement;
